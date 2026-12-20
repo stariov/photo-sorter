@@ -15,8 +15,6 @@ Download the project: [download the ZIP](https://github.com/stariov/photo-sorter
 git clone https://github.com/stariov/photo-sorter.git
 ```
 
-If this tool is useful to you, please ⭐ star the project. Would make me happy.
-
 Then start it:
 
 - **Windows:** double-click `Start Photo Sorter.bat`.
