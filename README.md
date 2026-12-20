@@ -6,6 +6,10 @@ keeping each photo is. A small web page then lets you look through them and copy
 the keepers into a folder. Nothing is ever deleted: cleaning up only moves photos
 into a `_removed` folder, and one click puts them back.
 
+![Photo Sorter: scrolling through the library and opening a photo with its AI rating](docs/demo.gif)
+
+<sub>Demo with photos from [Unsplash](https://unsplash.com); the AI ratings in it are made up.</sub>
+
 ## Installation
 
 Download the project: [download the ZIP](https://github.com/stariov/photo-sorter/releases/latest)
