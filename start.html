@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -- Copyright (C) 2026 stariov -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Photo Sorter</title>
+<style>
+  /* Same colours as index.html, light and dark. */
+  :root {
+    --desk: #e8e8ed; --window: #ffffff; --side: #f5f5f7; --text: #1d1d1f; --secondary: #6e6e73;
+    --separator: rgba(0, 0, 0, .1); --hover: rgba(0, 0, 0, .05); --segment: rgba(0, 0, 0, .06);
+    --accent: #0071e3; --red: #ff3b30; --folder: #4ba3f5;
+    --shadow: 0 0 0 .5px rgba(0, 0, 0, .12), 0 24px 70px rgba(0, 0, 0, .16);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Helvetica Neue", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --desk: #141416; --window: #242426; --side: #2c2c2e; --text: #f5f5f7; --secondary: #98989d;
+      --separator: rgba(255, 255, 255, .1); --hover: rgba(255, 255, 255, .06); --segment: rgba(255, 255, 255, .1);
+      --accent: #0a84ff; --red: #ff453a; --folder: #5fb0ff;
+      --shadow: 0 0 0 .5px rgba(255, 255, 255, .1), 0 24px 70px rgba(0, 0, 0, .55);
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+         background: var(--desk); color: var(--text); font: 13px/1.4 var(--font); -webkit-font-smoothing: antialiased; }
+  button, input { font: inherit; color: inherit; }
+  button { border: 0; background: none; cursor: pointer; text-align: left; }
+  svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ---------------------------------------------------------------- the window */
+  .window { display: grid; grid-template-columns: 1fr 300px; width: min(760px, 100%); min-height: 440px;
+            border-radius: 14px; overflow: hidden; background: var(--window); box-shadow: var(--shadow); }
+  @media (max-width: 640px) { .window { grid-template-columns: 1fr; } }
+
+  /* left: who we are and what you can do */
+  .welcome { display: flex; flex-direction: column; align-items: center; padding: 52px 40px 32px; text-align: center; }
+  .app-icon { width: 104px; height: 104px; border-radius: 24px; display: grid; place-items: center;
+              background: linear-gradient(160deg, #5ac8fa 0%, #007aff 55%, #5856d6 100%);
+              box-shadow: 0 8px 24px rgba(0, 90, 220, .3), inset 0 1px 0 rgba(255, 255, 255, .35); }
+  .app-icon svg { width: 58px; height: 58px; stroke: #fff; stroke-width: 1.5; }
+  h1 { margin: 20px 0 4px; font-size: 26px; font-weight: 700; letter-spacing: -.02em; }
+  .tagline { margin: 0; color: var(--secondary); font-size: 13px; }
+
+  .actions { width: 100%; max-width: 280px; margin-top: 34px; }
+  .action { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 12px; border-radius: 9px; }
+  .action:hover { background: var(--hover); }
+  .action svg { width: 22px; height: 22px; flex: none; color: var(--accent); }
+  .action b { display: block; font-weight: 600; }
+  .action span { color: var(--secondary); font-size: 12px; }
+
+  .path { display: flex; gap: 6px; width: 100%; max-width: 280px; margin-top: 8px; }
+  .path input { flex: 1; min-width: 0; padding: 6px 10px; border: 1px solid var(--separator); border-radius: 7px;
+                background: var(--window); }
+  .path input:focus { outline: 3px solid color-mix(in srgb, var(--accent) 35%, transparent); border-color: var(--accent); }
+  .path button { padding: 6px 12px; border-radius: 7px; background: var(--accent); color: #fff; font-weight: 500; }
+
+  .message { min-height: 18px; margin: 14px 0 0; color: var(--secondary); font-size: 12px; max-width: 300px; }
+  .message.error { color: var(--red); }
+  .footer { margin-top: auto; padding-top: 24px; font-size: 12px; }
+  .footer a { color: var(--accent); text-decoration: none; }
+  .footer a:hover { text-decoration: underline; }
+
+  /* right: recent folders */
+  .recents { display: flex; flex-direction: column; padding: 14px 10px; background: var(--side);
+             border-left: 1px solid var(--separator); }
+  .recents h2 { margin: 4px 10px 8px; font-size: 11px; font-weight: 600; color: var(--secondary);
+                text-transform: uppercase; letter-spacing: .04em; }
+  .recent { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border-radius: 8px; }
+  .recent:hover { background: var(--hover); }
+  .recent:focus-visible { outline: none; background: var(--accent); color: #fff; }
+  .recent:focus-visible span, .recent:focus-visible svg { color: #fff; }
+  .recent svg { width: 30px; height: 30px; flex: none; color: var(--folder); fill: color-mix(in srgb, var(--folder) 22%, transparent); }
+  .recent div { min-width: 0; }
+  .recent b, .recent span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .recent b { font-weight: 600; }
+  .recent span { color: var(--secondary); font-size: 11px; }
+  .empty { margin: auto; color: var(--secondary); }
+
+  /* ---------------------------------------------------------------- while working */
+  .working { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+             padding: 52px 40px; text-align: center; }
+  .working h1 { margin-top: 22px; font-size: 20px; }
+  .bar { width: min(360px, 100%); height: 6px; margin: 18px 0 10px; border-radius: 999px;
+         background: var(--segment); overflow: hidden; }
+  .bar div { height: 100%; width: 0; border-radius: 999px; background: var(--accent); transition: width .5s; }
+  .bar.waiting div { width: 30%; animation: slide 1.3s ease-in-out infinite; }  /* no numbers yet */
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+  #progress-text { color: var(--secondary); font-variant-numeric: tabular-nums; }
+  .working .hint { max-width: 380px; margin: 26px 0 0; color: var(--secondary); font-size: 12px; }
+  .text-button { margin-top: 18px; padding: 5px 14px; border-radius: 999px; background: var(--segment); font-weight: 500; }
+  .text-button:hover { background: color-mix(in srgb, var(--text) 14%, transparent); }
+</style>
+</head>
+<body>
+
+<div class="window">
+  <!-- Choosing a folder -->
+  <section class="welcome" id="welcome">
+    <div class="app-icon"><svg viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="13" height="11" rx="2"/><path d="M7.5 19.5h10a3 3 0 0 0 3-3v-8"/><path d="m5 14.5 3.5-3.5 3 3 1.5-1.5 2.5 2.5"/><circle cx="12.5" cy="9" r="1.2"/></svg></div>
+    <h1>Photo Sorter</h1>
+    <p class="tagline">Finds your best photos, stacks the copies, helps you clean up.<br>Everything stays on this computer.</p>
+
+    <div class="actions">
+      <button class="action" id="choose">
+        <svg viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M12 11v5m-2.5-2.5h5"/></svg>
+        <div><b>Choose Photo Folder…</b><span>Open a folder of photos to sort</span></div>
+      </button>
+      <button class="action" id="enter">
+        <svg viewBox="0 0 24 24"><rect x="3.5" y="6.5" width="17" height="11" rx="2.5"/><path d="M7.5 12h.01M11 12h.01M14.5 12h2"/></svg>
+        <div><b>Enter Folder Path…</b><span>Paste where your photos are</span></div>
+      </button>
+    </div>
+    <div class="path" id="path-row" hidden>
+      <input id="path" placeholder="/home/you/Pictures" spellcheck="false" autocomplete="off">
+      <button id="open">Open</button>
+    </div>
+    <p class="message" id="message"></p>
+
+    <div class="footer" id="back" hidden><a href="/">Back to the open folder →</a></div>
+  </section>
+
+  <aside class="recents" id="recents">
+    <h2>Recent</h2>
+    <div id="recent"></div>
+    <div class="empty" id="no-recent">No Recent Folders</div>
+  </aside>
+
+  <!-- While a folder is being opened -->
+  <section class="working" id="working" hidden>
+    <div class="app-icon"><svg viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="13" height="11" rx="2"/><path d="M7.5 19.5h10a3 3 0 0 0 3-3v-8"/><path d="m5 14.5 3.5-3.5 3 3 1.5-1.5 2.5 2.5"/><circle cx="12.5" cy="9" r="1.2"/></svg></div>
+    <h1 id="working-title">Opening…</h1>
+    <div id="working-folder" class="tagline"></div>
+    <div class="bar waiting" id="bar"><div></div></div>
+    <div id="progress-text">Starting…</div>
+    <button class="text-button" id="stop">Stop</button>
+    <p class="hint">The first time takes a while: every photo gets measured, then rated by an AI model.
+      Your photos appear as soon as measuring is done; the scores fill in while you look.</p>
+  </section>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let waitingSince = null;  // the data version when we asked to open a folder; null = not waiting
+
+function message(text, isError) {
+  $("message").textContent = text;
+  $("message").classList.toggle("error", !!isError);
+}
+
+const nameOf = folder => folder.split(/[\\/]/).filter(Boolean).pop() || folder;
+// Paths in your home folder shown as ~/..., like the Finder does.
+const shortPath = folder => folder.replace(/^\/home\/[^/]+/, "~").replace(/^[A-Z]:\\Users\\[^\\]+/i, "~");
+
+function timeLeft(seconds) {
+  if (seconds === null) return "";
+  if (seconds < 90) return " · less than 2 minutes left";
+  if (seconds < 5400) return ` · about ${Math.round(seconds / 60)} minutes left`;
+  return ` · about ${Math.round(seconds / 3600)} hours left`;
+}
+
+function showWorking(working) {
+  $("working").hidden = !working;
+  $("welcome").hidden = working;
+  $("recents").hidden = working;
+}
+
+// Ask the server how things stand: every second while working, else now and then.
+async function poll() {
+  const state = await (await fetch("/api/app")).json();
+  const job = state.job;
+
+  if (waitingSince !== null && state.version > waitingSince) {  // the folder is loaded: on to the photos
+    location.href = "/";
+    return;
+  }
+  if (job.step === "error" && waitingSince !== null) {
+    waitingSince = null;
+    message(job.message, true);
+  }
+
+  const working = waitingSince !== null && ["opening", "analyzing", "rating"].includes(job.step);
+  showWorking(working);
+  if (working) {
+    $("working-title").textContent = job.step === "opening" ? "Opening…"
+      : job.step === "analyzing" ? "Measuring Photos" : "Rating Photos";
+    $("bar").classList.toggle("waiting", !job.done);
+    $("bar").firstChild.style.width = job.done ? `${job.done / job.total * 100}%` : "";
+    $("progress-text").textContent = job.total
+      ? `${job.done.toLocaleString()} of ${job.total.toLocaleString()} photos${timeLeft(job.eta)}`
+      : "Starting…";
+  } else {
+    showRecent(state.recent);
+    $("back").hidden = !state.folder;
+  }
+  setTimeout(poll, working ? 1000 : 4000);
+}
+
+function showRecent(folders) {
+  $("no-recent").hidden = folders.length > 0;
+  $("recent").replaceChildren(...folders.map(folder => {
+    const b = document.createElement("button");
+    b.className = "recent";
+    b.title = folder;
+    b.innerHTML = `<svg viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>
+                   <div><b></b><span></span></div>`;
+    b.querySelector("b").textContent = nameOf(folder);
+    b.querySelector("span").textContent = shortPath(folder);
+    b.onclick = () => openFolder(folder);
+    return b;
+  }));
+}
+
+async function openFolder(folder) {
+  if (!folder.trim()) return;
+  message("");
+  const before = (await (await fetch("/api/app")).json()).version;
+  const r = await (await fetch("/api/app/open", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ folder }),
+  })).json();
+  if (!r.ok) return message(r.error, true);
+  waitingSince = before;
+  $("working-title").textContent = "Opening…";
+  $("working-folder").textContent = shortPath(folder.trim());
+  $("progress-text").textContent = "Starting…";
+  $("bar").classList.add("waiting");
+  showWorking(true);
+}
+
+$("choose").onclick = async () => {
+  $("choose").disabled = true;
+  message("The folder dialog is open. It may be behind this window.");
+  const r = await (await fetch("/api/app/choose", { method: "POST" })).json();
+  $("choose").disabled = false;
+  message("");
+  if (r.folder === null) {
+    message("There's no folder dialog on this system. Paste the folder's path instead.", true);
+    $("enter").click();
+  } else if (r.folder) {
+    openFolder(r.folder);
+  }
+};
+$("enter").onclick = () => {
+  $("path-row").hidden = false;
+  $("path").focus();
+};
+$("open").onclick = () => openFolder($("path").value);
+$("path").onkeydown = e => {
+  if (e.key === "Enter") openFolder($("path").value);
+  if (e.key === "Escape") $("path-row").hidden = true;
+};
+$("stop").onclick = async () => {
+  await fetch("/api/app/stop", { method: "POST" });
+  waitingSince = null;
+  showWorking(false);
+  message("Stopped. What's done is saved: open the folder again to continue.");
+};
+
+poll();
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# Install PyTorch first, separately (see README.md), so you get the CUDA build.
+# The launchers use pyproject.toml instead; keep the two lists the same.
+pillow
+pillow-heif          # lets Pillow open iPhone .HEIC files
+numpy
+transformers>=4.57,<5  # 4.57 is what Qwen3-VL was tested with
+sentencepiece        # the SigLIP text tokenizer needs it
+protobuf
+flask                # the small web server for review.py

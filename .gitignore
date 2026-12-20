@@ -1,0 +1,33 @@
+# Python environments and caches
+.venv/
+venv/
+.photo-sorter-env/
+__pycache__/
+
+# Results: your photo paths, dates and what the AI saw in your photos
+*.csv
+*.npy
+
+# Your choices: marks, descriptions, test set answers
+marks.json
+prompts.json
+testset.json
+recent.json
+
+# Photos, in case some end up in here (export folder, test copies, _removed).
+# Screenshots for the README go into docs/, which is allowed.
+_removed/
+kept/
+*.heic
+*.HEIC
+*.heif
+*.jpg
+*.JPG
+*.jpeg
+*.png
+*.PNG
+*.mov
+*.MOV
+*.aae
+*.AAE
+!docs/**

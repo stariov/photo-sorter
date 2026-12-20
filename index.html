@@ -1,0 +1,1238 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -- Copyright (C) 2026 stariov -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Photos</title>
+<style>
+  /* ---------------------------------------------------------------- colours (light, then dark) */
+  :root {
+    --bg: #ffffff; --sidebar: #f2f2f5; --panel: #ffffff; --tile: #ececf0;
+    --text: #1d1d1f; --secondary: #6e6e73; --separator: rgba(0, 0, 0, .1);
+    --hover: rgba(0, 0, 0, .05); --selected: rgba(0, 0, 0, .08); --segment: rgba(0, 0, 0, .06);
+    --accent: #0071e3; --red: #ff3b30; --shadow: 0 12px 40px rgba(0, 0, 0, .18);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Helvetica Neue", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1e1e1e; --sidebar: #262628; --panel: #2c2c2e; --tile: #2c2c2e;
+      --text: #f5f5f7; --secondary: #98989d; --separator: rgba(255, 255, 255, .12);
+      --hover: rgba(255, 255, 255, .06); --selected: rgba(255, 255, 255, .1); --segment: rgba(255, 255, 255, .08);
+      --accent: #0a84ff; --red: #ff453a; --shadow: 0 12px 40px rgba(0, 0, 0, .5);
+    }
+  }
+
+  /* ---------------------------------------------------------------- layout: sidebar | main */
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }  /* `hidden` must win over display: flex below */
+
+  /* Scrollbars like macOS: a thin rounded thumb, no track. Chrome and Safari use
+     the ::-webkit-scrollbar rules; Firefox doesn't know them and gets the
+     standard properties instead. */
+  ::-webkit-scrollbar { width: 12px; height: 12px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 999px; background-clip: padding-box;
+                              background-color: color-mix(in srgb, var(--text) 22%, transparent); }
+  ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--text) 42%, transparent); }
+  #viewer ::-webkit-scrollbar-thumb { background-color: rgba(255, 255, 255, .28); }
+  @supports not selector(::-webkit-scrollbar) {
+    * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 25%, transparent) transparent; }
+  }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 232px 1fr;
+         font: 13px/1.4 var(--font); color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+  svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7;
+        stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  aside { display: flex; flex-direction: column; padding: 18px 10px 12px; background: var(--sidebar);
+          border-right: 1px solid var(--separator); }
+  .search { position: relative; margin: 0 0 14px; }
+  .search svg { position: absolute; left: 9px; top: 50%; translate: 0 -50%; width: 15px; height: 15px;
+                color: var(--secondary); pointer-events: none; }
+  .search input { width: 100%; padding: 6px 10px 6px 30px; border: 0; border-radius: 8px; background: var(--segment);
+                  font: inherit; font-size: 13px; color: inherit; }
+  .search input::placeholder { color: var(--secondary); }
+  .search input:focus { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); background: var(--panel); }
+  .side-section { margin: 16px 10px 4px; font-size: 11px; font-weight: 600; color: var(--secondary); }
+  .side-section:first-child { margin-top: 0; }
+  nav button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 10px; border-radius: 7px;
+               text-align: left; font-size: 13.5px; }
+  nav button svg { color: var(--accent); }
+  nav button:hover { background: var(--hover); }
+  nav button.active { background: var(--selected); font-weight: 600; }
+  .badge { margin-left: auto; color: var(--secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .side-footer { margin-top: auto; padding: 0 10px; color: var(--secondary); font-size: 12px; }
+  #job { margin-bottom: 12px; }
+  .job-row { display: flex; justify-content: space-between; gap: 8px; }
+  .side-footer .job-row button { display: inline; width: auto; margin: 0; padding: 0; color: var(--accent); }
+  .job-bar { height: 4px; margin-top: 5px; border-radius: 999px; background: var(--segment); overflow: hidden; }
+  .job-bar div { height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+  .side-footer button { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 6px 10px; width: 100%;
+                        border-radius: 7px; background: var(--hover); color: var(--text); }
+
+  main { overflow-y: auto; position: relative; --size: 180px; }
+
+  /* ---------------------------------------------------------------- toolbar */
+  .toolbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 14px; padding: 14px 22px;
+             background: color-mix(in srgb, var(--bg) 78%, transparent);
+             backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);
+             border-bottom: 1px solid var(--separator); }
+  #title { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+  #subtitle { color: var(--secondary); }
+  #chips { display: flex; gap: 6px; }
+  .chip { display: flex; align-items: center; gap: 4px; padding: 3px 6px 3px 10px; border-radius: 999px;
+          background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 500; }
+  .chip svg { width: 14px; height: 14px; }
+  .tools { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+  #zoom { width: 110px; accent-color: var(--accent); }
+  .icon-button { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 7px; }
+  .icon-button:hover, .icon-button.on { background: var(--hover); }
+  .icon-button.filtered { color: var(--accent); }
+
+  /* the filter panel */
+  #filter-panel { position: absolute; right: 22px; top: 58px; z-index: 6; width: 300px; padding: 14px;
+                  background: var(--panel); border-radius: 12px; box-shadow: var(--shadow); border: 1px solid var(--separator); }
+  .filter-row + .filter-row { margin-top: 12px; }
+  .filter-row label { display: block; margin-bottom: 5px; font-size: 11px; font-weight: 600; color: var(--secondary); }
+
+  /* segmented control: used in the filter panel and the viewer */
+  .segmented { display: flex; padding: 2px; border-radius: 8px; background: var(--segment); }
+  .segmented button { flex: 1; padding: 4px 8px; border-radius: 6px; white-space: nowrap; }
+  .segmented button.on { background: var(--panel); box-shadow: 0 1px 3px rgba(0, 0, 0, .18); font-weight: 500; }
+
+  /* ---------------------------------------------------------------- photo grid */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--size), 1fr)); gap: 2px; padding: 2px 22px 22px; }
+  .heading { grid-column: 1 / -1; margin: 18px 0 8px; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+  .heading small { margin-left: 8px; font-size: 13px; font-weight: 400; color: var(--secondary); }
+  .tile { position: relative; aspect-ratio: 1; overflow: hidden; background: var(--tile); cursor: pointer; }
+  .tile img { width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity .15s, filter .15s; }
+  .tile.going img { opacity: .4; filter: grayscale(.8); }
+  /* In Clean Up every photo stays in full colour: the badge says what happens,
+     and a rescued photo gets a blue frame. */
+  .cleanup-grid .tile.going img { opacity: 1; filter: none; }
+  .cleanup-grid .tile.rescued { outline: 3px solid var(--accent); outline-offset: -3px; }
+  .tile:hover img { opacity: 1; filter: none; }
+  .tile > span { position: absolute; display: flex; align-items: center; gap: 3px; color: #fff;
+                 filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .6)); }
+  .tile > span svg { width: 15px; height: 15px; }
+  .count { top: 6px; right: 7px; font-weight: 600; font-size: 12px; }
+  .star { bottom: 6px; left: 6px; }
+  .star svg { fill: #fff; }
+  .info { bottom: 6px; right: 7px; font-size: 11.5px; font-weight: 500; opacity: 0; transition: opacity .15s; }
+  .tile:hover .info { opacity: 1; }
+  .state { top: 6px; left: 6px; }
+  .state.circle { width: 22px; height: 22px; justify-content: center; border-radius: 50%; filter: none;
+                  box-shadow: 0 0 0 1.5px #fff, 0 1px 4px rgba(0, 0, 0, .4); }
+  .state.kept { background: var(--accent); }
+  .state.removing { background: var(--red); }
+  .state.circle svg { width: 13px; height: 13px; stroke-width: 2.6; }
+  .view-btn { bottom: 6px; left: 6px; width: 26px; height: 26px; justify-content: center; border-radius: 7px;
+          background: rgba(0, 0, 0, .45); opacity: 0; transition: opacity .15s; filter: none !important; }
+  .tile:hover .view-btn { opacity: 1; }
+  .empty { grid-column: 1 / -1; padding: 80px 0; text-align: center; color: var(--secondary); font-size: 15px; }
+
+  /* ---------------------------------------------------------------- clean up card */
+  .card { margin: 18px 22px 6px; padding: 22px 24px; border-radius: 14px; background: var(--sidebar); }
+  .card-top { display: flex; align-items: flex-start; gap: 16px; }
+  .big-number { font-size: 40px; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; }
+  .card .secondary, .secondary { color: var(--secondary); }
+  .card-actions { margin-left: auto; display: flex; gap: 8px; }
+  .pill { padding: 7px 16px; border-radius: 999px; font-weight: 500; background: var(--segment); }
+  .pill.destructive { background: var(--red); color: #fff; }
+  .pill.primary { background: var(--accent); color: #fff; }
+  .pill:disabled { opacity: .4; cursor: default; }
+  .bar { display: flex; height: 8px; margin: 18px 0 8px; border-radius: 4px; overflow: hidden; background: var(--segment); }
+  .bar span { transition: width .3s; }
+  .legend { display: flex; gap: 18px; color: var(--secondary); }
+  .dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
+  .rows { margin-top: 16px; border-radius: 10px; background: var(--panel); }
+  .row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; text-align: left; }
+  .row + .row { border-top: 1px solid var(--separator); }
+  .row:hover { background: var(--hover); }
+  .row:disabled { opacity: .45; cursor: default; background: none; }
+  .row .n { margin-left: auto; color: var(--secondary); font-variant-numeric: tabular-nums; }
+  .row .chev { color: var(--secondary); }
+  .hint { margin: 12px 2px 0; color: var(--secondary); font-size: 12px; }
+
+  /* ---------------------------------------------------------------- Descriptions */
+  .describe { max-width: 980px; padding: 6px 22px 30px; }
+  .describe .card { margin: 14px 0 0; }
+  .describe textarea { width: 100%; min-height: 120px; margin-top: 10px; padding: 10px 12px; resize: vertical;
+                       border: 1px solid var(--separator); border-radius: 10px; background: var(--panel);
+                       color: var(--text); font: 14px/1.6 var(--font); }
+  .describe textarea:focus { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); }
+  .describe .apply-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+  .line-result { margin-top: 14px; }
+  .line-result .line-head { display: flex; gap: 8px; align-items: baseline; }
+  .line-result .line-head b { font-weight: 600; }
+  .thumbs { display: flex; gap: 4px; margin-top: 6px; overflow-x: auto; }
+  .thumbs img { width: 76px; height: 76px; object-fit: cover; border-radius: 6px; cursor: pointer; flex: none; }
+
+  /* ---------------------------------------------------------------- Test Set */
+  .label-view { max-width: 920px; margin: 0 auto; padding: 16px 22px 30px; text-align: center; }
+  .label-intro { margin: 0 auto 4px; max-width: 640px; color: var(--secondary); }
+  .label-photo { display: block; max-width: 100%; max-height: calc(100vh - 300px); margin: 12px auto 16px;
+                 border-radius: 12px; box-shadow: var(--shadow); object-fit: contain; }
+  .label-question { margin-bottom: 12px; font-size: 17px; font-weight: 600; }
+  .label-buttons { display: flex; gap: 12px; justify-content: center; }
+  .pill.big { min-width: 150px; padding: 10px 28px; font-size: 15px; }
+  .pill.soft-red { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
+  .label-keys { margin-top: 10px; color: var(--secondary); font-size: 12px; }
+  .label-view .card { margin: 26px 0 0; text-align: left; }
+  .card h2 { margin: 0 0 2px; font-size: 17px; }
+  table.results { width: 100%; margin-top: 14px; border-collapse: collapse; border-radius: 10px; overflow: hidden;
+                  background: var(--panel); font-variant-numeric: tabular-nums; }
+  .results th, .results td { padding: 10px 14px; text-align: left; }
+  .results tr + tr td { border-top: 1px solid var(--separator); }
+  .results th { font-weight: 600; border-bottom: 1px solid var(--separator); }
+
+  /* ---------------------------------------------------------------- viewer */
+  #viewer { position: fixed; inset: 0; z-index: 20; display: none; flex-direction: column; background: #000; color: #f5f5f7; }
+  #viewer.open { display: flex; }
+  .vbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 10px 16px; }
+  .vtitle { text-align: center; }
+  #v-date { font-weight: 600; }
+  #v-sub { color: #98989d; font-size: 12px; }
+  #v-ai { color: #c7c7cc; font-size: 12px; max-width: 60vw; margin: 2px auto 0; }
+  .vbtn { display: flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 7px; color: #f5f5f7; }
+  .vbtn:hover { background: rgba(255, 255, 255, .1); }
+  .vright { justify-self: end; display: flex; align-items: center; gap: 10px; }
+  #viewer .segmented { background: rgba(255, 255, 255, .12); }
+  #viewer .segmented button.on { background: #636366; box-shadow: none; }
+  #viewer .segmented button.on.remove { background: var(--red); }
+  .vstage { position: relative; flex: 1; min-height: 0; display: flex; }
+  #big { flex: 1; min-width: 0; object-fit: contain; }
+  .nav { position: absolute; top: 50%; translate: 0 -50%; width: 44px; height: 44px; border-radius: 50%;
+         display: grid; place-items: center; background: rgba(255, 255, 255, .12); color: #fff; opacity: 0; transition: opacity .15s; }
+  .vstage:hover .nav { opacity: 1; }
+  .nav.prev { left: 16px; } .nav.next { right: 16px; }
+  .nav svg { width: 22px; height: 22px; }
+  .vstrip { padding: 8px 16px 14px; text-align: center; }
+  #v-strip-label { margin-bottom: 6px; color: #98989d; font-size: 12px; }
+  #strip { display: flex; gap: 4px; justify-content: center; overflow-x: auto; }
+  #strip img { height: 64px; aspect-ratio: 1; object-fit: cover; border-radius: 4px; cursor: pointer; opacity: .55; }
+  #strip img.current { opacity: 1; outline: 2px solid #fff; outline-offset: 1px; }
+  #strip img.going:not(.current) { opacity: .3; }
+
+  /* ---------------------------------------------------------------- dialog and toast */
+  dialog { width: 320px; padding: 22px; border: 0; border-radius: 14px; background: var(--panel); color: var(--text);
+           box-shadow: var(--shadow); text-align: center; }
+  dialog::backdrop { background: rgba(0, 0, 0, .3); }
+  dialog h3 { margin: 0 0 6px; font-size: 15px; }
+  dialog p { margin: 0 0 18px; color: var(--secondary); white-space: pre-line; }
+  .d-actions { display: flex; gap: 8px; }
+  .d-actions .pill { flex: 1; }
+  #toast { position: fixed; left: 50%; bottom: 28px; z-index: 30; translate: -50% 20px; padding: 10px 18px; border-radius: 999px;
+           background: rgba(40, 40, 42, .92); color: #fff; opacity: 0; pointer-events: none; transition: .25s; }
+  #toast.show { opacity: 1; translate: -50% 0; pointer-events: auto; }
+  #toast button { margin-left: 14px; color: #64b0ff; font-weight: 600; }
+
+  /* the right-click menu */
+  #menu { position: fixed; z-index: 40; min-width: 210px; padding: 5px; border-radius: 9px;
+          border: 1px solid var(--separator); box-shadow: var(--shadow);
+          background: color-mix(in srgb, var(--panel) 88%, transparent);
+          backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+  #menu .menu-title { padding: 4px 10px 6px; color: var(--secondary); font-size: 12px;
+                      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+  #menu button { display: block; width: 100%; padding: 5px 10px; border-radius: 5px; text-align: left; }
+  #menu button:hover { background: var(--accent); color: #fff; }
+  #menu button.danger { color: var(--red); }
+  #menu button.danger:hover { background: var(--red); color: #fff; }
+  #menu hr { margin: 5px 4px; border: 0; border-top: 1px solid var(--separator); }
+</style>
+</head>
+<body>
+
+<aside>
+  <label class="search" title="Search (Ctrl+F)">
+    <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg>
+    <input id="search" type="search" placeholder="Search" spellcheck="false" autocomplete="off">
+  </label>
+  <nav>
+    <div class="side-section">Library</div>
+    <button data-preset="all"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>All Photos</button>
+    <button data-preset="highlights"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>Highlights</button>
+    <button data-preset="selfies"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.6 4-5.5 7-5.5s5.8 1.9 7 5.5"/></svg>Best Selfies</button>
+    <div class="side-section">Tidy Up</div>
+    <button data-preset="similar"><svg viewBox="0 0 24 24"><rect x="7.5" y="3.5" width="13" height="13" rx="2"/><path d="M3.5 7.5v11a2 2 0 0 0 2 2h11"/></svg>Similar Photos<span class="badge" id="badge-similar"></span></button>
+    <button data-preset="cleanup"><svg viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></svg>Clean Up<span class="badge" id="badge-cleanup"></span></button>
+    <div class="side-section">Your Rules</div>
+    <button data-preset="describe"><svg viewBox="0 0 24 24"><path d="M4 6.5h9M4 12h6M4 17.5h7M15.5 18.5l5-5a1.6 1.6 0 0 0-2.3-2.3l-5 5-.7 3z"/></svg>Descriptions<span class="badge" id="badge-describe"></span></button>
+    <button data-preset="test"><svg viewBox="0 0 24 24"><path d="M10 6.5h10M10 12h10M10 17.5h10M4 6.5l1.2 1.2L7.5 5.4M4 12l1.2 1.2 2.3-2.3M4 17.5l1.2 1.2 2.3-2.3"/></svg>Test Set<span class="badge" id="badge-test"></span></button>
+  </nav>
+  <div class="side-footer">
+    <div id="job" hidden>
+      <div class="job-row"><span id="job-text"></span><button id="job-stop" title="Stop. What's done is saved.">Stop</button></div>
+      <div class="job-bar"><div id="job-bar"></div></div>
+    </div>
+    <div id="kept-count"></div>
+    <button id="export"><svg viewBox="0 0 24 24"><path d="M12 15V3.5m0 0L8 7.5m4-4l4 4M5 13v5.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V13"/></svg>Copy kept photos</button>
+    <button id="change-folder"><svg viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>Change Folder…</button>
+  </div>
+</aside>
+
+<main id="main">
+  <div class="toolbar">
+    <div>
+      <h1 id="title"></h1>
+      <div id="subtitle"></div>
+    </div>
+    <div id="chips"></div>
+    <div class="tools">
+      <input id="zoom" type="range" min="100" max="340" value="180" title="Photo size">
+      <button id="filter-btn" class="icon-button"><svg viewBox="0 0 24 24"><path d="M4 6.5h16M7 12h10M10 17.5h4"/></svg>Filter</button>
+    </div>
+  </div>
+  <div id="filter-panel" hidden></div>
+  <div id="content"></div>
+</main>
+
+<div id="viewer">
+  <div class="vbar">
+    <button class="vbtn" id="v-close" style="justify-self: start"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Back</button>
+    <div class="vtitle"><div id="v-date"></div><div id="v-sub"></div><div id="v-ai"></div></div>
+    <div class="vright">
+      <div class="segmented" id="v-choice">
+        <button data-stay="true">Keep</button>
+        <button data-stay="false" class="remove">Remove</button>
+      </div>
+    </div>
+  </div>
+  <div class="vstage">
+    <img id="big" alt="">
+    <button class="nav prev" id="v-prev"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="nav next" id="v-next"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+  <div class="vstrip"><div id="v-strip-label"></div><div id="strip"></div></div>
+</div>
+
+<dialog id="dialog">
+  <h3 id="d-title"></h3>
+  <p id="d-text"></p>
+  <div class="d-actions"><button class="pill" id="d-cancel">Cancel</button><button class="pill" id="d-ok"></button></div>
+</dialog>
+<div id="toast"></div>
+<div id="menu" hidden></div>
+
+<script>
+// ================================================================ data
+
+let photos = [];        // from /api/photos; photos[id]
+let groups = [];        // lists of photo ids showing the same scene, best photo first
+let removedFolder = "";
+let canUndo = 0;        // how many removed photos "Put Back" would restore
+let testIds = [];       // the photos in the test set
+let dataVersion = 0;    // the server's data version when we last loaded; see watchJob()
+let rules = { keep: [], remove: [], summary: { keep: [], remove: [] } };  // your descriptions, from /api/prompts
+
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString();
+// Same rule as is_kept() in review.py: your choice wins, otherwise the automatic verdict.
+const isKept = p => p.mark ? p.mark === "keep" : p.good;
+// A copy: not the best photo of its group. Clean Up doesn't list these.
+const isCopy = p => p.reason === "duplicate" || p.reason === "similar";
+const best = group => photos[group[0]];
+const scoreText = p => p.score !== null ? `score ${p.score.toFixed(1)}` : "not rated";
+const byScore = (a, b) => (b.score ?? -1) - (a.score ?? -1);  // highest first, unrated last
+// Why a photo goes (or, for Keep matches, why it stays): reason codes as words.
+const why = p => p.reason === "remove list" && p.match ? `like "${p.match[1]}"` : p.reason;
+const kindOf = p => p.category === "selfie" ? "selfie"
+                  : p.category === "screenshot" || p.category === "document" ? "junk" : "other";
+
+async function load() {
+  await Promise.all([fetchData(), fetchRules()]);
+  render();
+}
+
+async function fetchData() {
+  const data = await (await fetch("/api/photos")).json();
+  photos = data.photos;
+  // Removed photos disappear everywhere. Empty groups stay in the list, so
+  // that groups[p.group] still finds the right group.
+  groups = data.groups.map(g => g.filter(id => !photos[id].removed));
+  removedFolder = data.removed_folder;
+  canUndo = data.can_undo;
+  testIds = data.test_ids;
+  dataVersion = data.version;
+}
+
+async function fetchRules() {
+  rules = await (await fetch("/api/prompts")).json();
+}
+
+const ICON = {
+  stack: '<svg viewBox="0 0 24 24"><rect x="7.5" y="3.5" width="13" height="13" rx="2"/><path d="M3.5 7.5v11a2 2 0 0 0 2 2h11"/></svg>',
+  star: '<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>',
+  heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.1 4.1 0 0 1 12 7.4a4.1 4.1 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z" fill="#fff"/></svg>',
+  check: '<svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg>',
+  minus: '<svg viewBox="0 0 24 24"><path d="M7 12h10"/></svg>',
+  expand: '<svg viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>',
+  close: '<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>',
+};
+
+// ================================================================ what is shown
+// A sidebar entry is just a starting set of filters; the filter panel changes them.
+
+const PRESETS = {
+  all:        { title: "All Photos",     base: null,         status: "all",     kind: "all",    sort: "date" },
+  highlights: { title: "Highlights",     base: "highlights", status: "keeping", kind: "all",    sort: "date" },
+  selfies:    { title: "Best Selfies",   base: null,         status: "keeping", kind: "selfie", sort: "score" },
+  similar:    { title: "Similar Photos", base: "similar",    status: "all",     kind: "all",    sort: "date" },
+  cleanup:    { title: "Clean Up",       cleanup: true },
+  describe:   { title: "Descriptions",   describe: true },
+  test:       { title: "Test Set",       label: "test" },
+};
+const FILTERS = [  // [setting, label, [[value, text], ...]]
+  ["status", "Show", [["all", "All"], ["keeping", "Keeping"], ["removing", "Removing"]]],
+  ["kind", "Type", [["all", "All"], ["selfie", "Selfies"], ["other", "Other"], ["junk", "Screenshots"]]],
+  ["sort", "Sort by", [["match", "Best match"], ["date", "Newest"], ["score", "Best"]]],  // "Best match": search only
+];
+const CHIP_TEXT = { keeping: "Keeping", removing: "Removing", selfie: "Selfies", other: "Other photos", junk: "Screenshots & documents" };
+
+let current = "all";             // the active sidebar entry
+let view = { ...PRESETS.all };   // its filters, as changed by you
+
+async function choose(preset) {
+  await ready;  // a click right after opening the page waits for the first load
+  $("search").value = "";  // a sidebar entry ends a search
+  searchText = "";
+  current = preset;
+  view = { ...PRESETS[preset] };
+  $("filter-panel").hidden = true;
+  $("main").scrollTo(0, 0);
+  if (view.label) await fillQueue();
+  if (view.describe) await fetchRules();
+  render();
+}
+
+function render() {
+  for (const b of document.querySelectorAll("[data-preset]")) b.classList.toggle("active", b.dataset.preset === current);
+  if (view.label) renderLabel();
+  else if (view.describe) renderDescribe();
+  else if (view.cleanup) renderCleanup();
+  else renderGrid();
+  renderToolbar();
+  updateCounts();
+}
+
+function renderToolbar() {
+  $("title").textContent = view.title;
+  const special = view.cleanup || view.label || view.describe;  // views without filters
+  $("filter-btn").hidden = !!special;
+  $("zoom").hidden = !!(view.label || view.describe);
+  const active = special ? [] : ["status", "kind"].filter(key => view[key] !== "all");
+  $("filter-btn").classList.toggle("filtered", active.length > 0);
+  $("chips").innerHTML = "";
+  for (const key of active) {  // one chip per active filter; its × resets it
+    const chip = document.createElement("button");
+    chip.className = "chip";
+    chip.innerHTML = `<span></span>${ICON.close}`;
+    chip.firstChild.textContent = CHIP_TEXT[view[key]];
+    chip.onclick = () => { view[key] = "all"; render(); };
+    $("chips").append(chip);
+  }
+}
+
+function updateCounts() {
+  const present = photos.filter(p => !p.removed);
+  const going = present.filter(p => !isKept(p)).length;
+  $("badge-cleanup").textContent = going ? fmt(going) : "";
+  const similar = groups.filter(g => g.length > 1).length;
+  $("badge-similar").textContent = similar ? fmt(similar) : "";
+  $("kept-count").textContent = `Keeping ${fmt(present.length - going)} of ${fmt(present.length)}`;
+  const lines = rules.keep.length + rules.remove.length;
+  $("badge-describe").textContent = lines ? fmt(lines) : "";
+  $("badge-test").textContent = `${testIds.filter(id => photos[id].test).length}/${testIds.length}`;
+}
+
+// ================================================================ tiles
+
+function makeTile(p, { count = 0, cleanup = false } = {}) {
+  const tile = document.createElement("div");
+  tile.className = "tile";
+  tile.dataset.id = p.id;  // for the right-click menu
+  tile.innerHTML = `<img loading="lazy" src="/image/${p.id}/400" alt="">
+    <span class="info"></span>
+    ${count > 1 ? `<span class="count">${ICON.stack}${count}</span>` : ""}
+    ${p.highlight && !cleanup ? `<span class="star">${ICON.star}</span>` : ""}
+    ${cleanup ? `<span class="view-btn" title="View">${ICON.expand}</span>` : ""}
+    <span class="state"></span>`;
+  tile.querySelector(".info").textContent = scoreText(p) + (p.reason ? " · " + why(p) : "");
+  updateTile(tile, p, cleanup);
+  return tile;
+}
+
+function updateTile(tile, p, cleanup) {
+  const kept = isKept(p);
+  tile.classList.toggle("going", !kept);
+  tile.classList.toggle("rescued", cleanup && kept);
+  const state = tile.querySelector(".state");
+  if (cleanup) {  // a check = it stays, a dash = it goes
+    state.className = "state circle " + (kept ? "kept" : "removing");
+    state.innerHTML = kept ? ICON.check : ICON.minus;
+  } else {        // only your own choice shows up: a heart for "keep"
+    state.className = "state";
+    state.innerHTML = p.mark === "keep" ? ICON.heart : "";
+  }
+}
+
+function heading(text, small = "") {
+  const h = document.createElement("div");
+  h.className = "heading";
+  h.textContent = text;
+  if (small) h.insertAdjacentHTML("beforeend", `<small>${small}</small>`);
+  return h;
+}
+
+// ================================================================ the photo grid: one tile per group
+
+function matches(g) {
+  const p = best(g);
+  if (view.base === "search" && !g.some(id => searchRank.has(id))) return false;
+  if (view.base === "highlights" && !p.highlight) return false;
+  if (view.base === "similar" && g.length < 2) return false;
+  if (view.status === "keeping" && !isKept(p)) return false;
+  if (view.status === "removing" && isKept(p)) return false;
+  if (view.kind !== "all" && kindOf(p) !== view.kind) return false;
+  return true;
+}
+
+function renderGrid() {
+  const visible = groups.filter(g => g.length > 0 && matches(g));
+  if (view.sort === "date") visible.sort((a, b) => best(b).date.localeCompare(best(a).date));  // ISO dates sort as text
+  else if (view.sort === "match") visible.sort((a, b) => matchRank(a) - matchRank(b));
+  else visible.sort((a, b) => byScore(best(a), best(b)));
+
+  const grid = document.createElement("div");
+  grid.className = "grid";
+  const order = visible.flat();  // the viewer walks through every photo of every visible group
+  let month = "";
+  for (const g of visible) {
+    // A search shows the photo of the stack that matched best; elsewhere the best photo.
+    const p = view.base === "search" ? photos[g.reduce((a, b) => matchRank([a]) <= matchRank([b]) ? a : b)] : best(g);
+    if (view.sort === "date" && p.date.slice(0, 7) !== month) {  // a heading whenever a new month starts
+      month = p.date.slice(0, 7);
+      grid.append(heading(new Date(p.date).toLocaleDateString(undefined, { month: "long", year: "numeric" })));
+    }
+    const tile = makeTile(p, { count: g.length });
+    tile.onclick = () => openViewer(order, p.id);
+    grid.append(tile);
+  }
+  if (visible.length === 0) {
+    grid.innerHTML = `<div class="empty"></div>`;
+    grid.firstChild.textContent = view.base !== "search" ? "No photos match these filters."
+      : searchError || `Nothing found. Describe what's in the photo, in English: "dog on the beach", "birthday cake".`;
+  }
+  $("content").replaceChildren(grid);
+
+  const inStacks = order.length - visible.length;
+  $("subtitle").textContent = view.base === "similar"
+    ? `${fmt(visible.length)} groups · ${fmt(order.length)} photos`
+    : `${fmt(visible.length)} photos` + (inStacks ? ` · ${fmt(inStacks)} more in stacks` : "");
+}
+
+// ================================================================ clean up
+
+// Clean Up lists only photos that would be lost completely. Copies aren't
+// listed: the best photo of their group stays (or is listed here itself).
+const SECTIONS = [
+  ["Screenshots & documents", p => p.reason === "screenshot" || p.reason === "document"],
+  ["Blurry & dark", p => p.reason === "blurry" || p.reason === "dark"],
+  ["Like your Remove list", p => p.reason === "remove list"],
+  ["Low score", p => p.reason === "low score"],
+  ["Removed by you", p => p.good],  // good photos you chose to remove
+];
+
+const sectionTitle = i => SECTIONS[i][0];
+
+function renderCleanup() {
+  const candidates = photos.filter(p => !p.removed && !isCopy(p) && (!p.good || p.mark === "reject"));
+  const content = $("content");
+  content.innerHTML = `<section class="card" id="card"></section>`;
+  const order = [];  // for the viewer: every tile, in the order shown
+  SECTIONS.forEach(([title, belongs], i) => {
+    // Best scores first: that's where a wrong "remove" is most likely.
+    const list = candidates.filter(belongs).sort(byScore);
+    if (list.length === 0) return;
+    const grid = document.createElement("div");
+    grid.className = "grid cleanup-grid";
+    grid.id = `section-${i}`;
+    grid.append(heading(sectionTitle(i), `${fmt(list.length)} photos · click one to keep it`));
+    for (const p of list) {
+      order.push(p.id);
+      const tile = makeTile(p, { cleanup: true });
+      tile.onclick = async () => {
+        await setStay(p, !isKept(p));
+        updateTile(tile, p, true);
+        renderCard();
+        updateCounts();
+      };
+      tile.querySelector(".view-btn").onclick = e => {
+        e.stopPropagation();  // don't also toggle the tile underneath
+        openViewer(order, p.id);
+      };
+      grid.append(tile);
+    }
+    content.append(grid);
+  });
+  renderCard();
+}
+
+function renderCard() {
+  const present = photos.filter(p => !p.removed);
+  const going = present.filter(p => !isKept(p));
+  const share = present.length ? going.length / present.length : 0;
+  const count = belongs => going.filter(p => !isCopy(p) && belongs(p)).length;
+  $("subtitle").textContent = `${fmt(present.length)} photos`;
+
+  const rows = [
+    ["Copies in similar groups", going.filter(isCopy).length, "similar"],
+    ...SECTIONS.map(([, belongs], i) => [sectionTitle(i), count(belongs), i]),
+  ];
+  $("card").innerHTML = `
+    <div class="card-top">
+      <div>
+        <div class="big-number">${fmt(going.length)}</div>
+        <div class="secondary">photos can go · ${Math.round(share * 100)} % of your library</div>
+      </div>
+      <div class="card-actions">
+        ${canUndo ? `<button class="pill" id="undo">Put Back ${fmt(canUndo)}</button>` : ""}
+        <button class="pill destructive" id="remove" ${going.length ? "" : "disabled"}>Remove ${fmt(going.length)} Photos</button>
+      </div>
+    </div>
+    <div class="bar">
+      <span style="width: ${(1 - share) * 100}%; background: var(--accent)"></span>
+      <span style="width: ${share * 100}%; background: var(--red)"></span>
+    </div>
+    <div class="legend">
+      <span><i class="dot" style="background: var(--accent)"></i>Keeping ${fmt(present.length - going.length)}</span>
+      <span><i class="dot" style="background: var(--red)"></i>Removing ${fmt(going.length)}</span>
+    </div>
+    <div class="rows">
+      ${rows.map(([title, n, target]) => `
+        <button class="row" data-target="${target}" ${n ? "" : "disabled"}>
+          <span>${title}</span><span class="n">${fmt(n)}</span>
+          <svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+        </button>`).join("")}
+    </div>
+    <p class="hint">Copies aren't listed below: the best photo of each group always stays.
+      Nothing is deleted. Removed photos move to <span id="folder"></span>, and Put Back restores them.</p>`;
+  $("folder").textContent = removedFolder;
+  $("remove").onclick = removePhotos;
+  if (canUndo) $("undo").onclick = undoRemove;
+  for (const row of document.querySelectorAll(".row")) {
+    row.onclick = () => {
+      if (row.dataset.target === "similar") return choose("similar");
+      $(`section-${row.dataset.target}`)?.scrollIntoView({ behavior: "smooth" });
+    };
+  }
+}
+
+async function removePhotos() {
+  const n = photos.filter(p => !p.removed && !isKept(p)).length;
+  if (!await ask(`Remove ${fmt(n)} photos?`,
+                 `They move to the _removed folder, together with their Live Photo videos.\nYou can put them back at any time.`,
+                 "Remove", true)) return;
+  const r = await (await fetch("/api/remove", { method: "POST" })).json();
+  toast(`Removed ${fmt(r.removed)} photos`);
+  load();
+}
+
+async function undoRemove() {
+  if (!await ask(`Put back ${fmt(canUndo)} photos?`, "They return to where they came from.", "Put Back")) return;
+  const r = await (await fetch("/api/undo", { method: "POST" })).json();
+  toast(`Put back ${fmt(r.restored)} photos`);
+  load();
+}
+
+// ================================================================ Test Set: one photo at a time
+
+let queue = [];     // photo ids waiting for an answer
+let answered = [];  // your answers in this session, newest last, for undo
+
+async function fillQueue() {
+  queue = testIds.filter(id => !photos[id].test && !photos[id].removed);
+}
+
+function renderLabel() {
+  const id = queue[0];
+  const done = testIds.filter(i => photos[i].test).length;
+  $("subtitle").textContent = `${done} of ${testIds.length} answered`;
+
+  $("content").innerHTML = `<div class="label-view">
+    <p class="label-intro" id="intro"></p>
+    ${id === undefined ? `<div class="empty">All test photos answered.</div>` : `
+      <img class="label-photo" src="/image/${id}/1600" data-id="${id}" alt="">
+      <div class="label-question">Would you keep this photo?</div>
+      <div class="label-buttons">
+        <button class="pill big soft-red" id="answer-remove">← Remove</button>
+        <button class="pill big primary" id="answer-keep">Keep →</button>
+      </div>
+      <div class="label-keys">← → to answer · ⌫ to undo</div>`}
+    <div id="results"></div>
+  </div>`;
+  $("intro").textContent = `Photo ${Math.min(done + 1, testIds.length)} of ${testIds.length}. ` +
+    `These answers only measure how well the sorting works. They don't change what's kept.`;
+  renderResults();
+  if (id !== undefined) {
+    $("answer-keep").onclick = () => answer(true);
+    $("answer-remove").onclick = () => answer(false);
+    if (queue[1] !== undefined) new Image().src = `/image/${queue[1]}/1600`;  // preload the next one
+  }
+}
+
+async function answer(keep) {
+  const id = queue.shift();
+  if (id === undefined) return;
+  await setTestLabel(id, keep ? "keep" : "remove");
+  answered.push(id);
+  render();
+}
+
+async function undoAnswer() {
+  const id = answered.pop();
+  if (id === undefined) return;
+  await setTestLabel(id, null);
+  queue.unshift(id);
+  render();
+}
+
+async function setTestLabel(id, label) {
+  await fetch(`/api/test/${id}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ label }),
+  });
+  photos[id].test = label;
+}
+
+async function renderResults() {
+  const r = await (await fetch("/api/evaluate")).json();
+  const box = $("results");
+  if (!box) return;  // you left the view while it was loading
+  if (r.labeled < 10) {
+    box.innerHTML = `<p class="label-keys">Results appear after 10 answers.</p>`;
+    return;
+  }
+  const percent = x => x == null ? "–" : `${Math.round(x * 100)} %`;
+  const column = m => m && [percent(m.agree), `${m.wrongly_removed} of ${r.keeps}`,
+                            `${m.wrongly_kept} of ${r.removes}`, m.auc == null ? "–" : m.auc.toFixed(2)];
+  const plain = column(r.rules), described = column(r.prompts);
+  const names = ["Agrees with you", "Removes photos you'd keep", "Keeps photos you'd remove", "Ranking quality (AUC)"];
+  box.innerHTML = `<section class="card">
+    <h2>How well does the sorting match you?</h2>
+    <div class="secondary">Your answers for ${r.labeled} test photos: ${r.keeps} keep, ${r.removes} remove.</div>
+    <table class="results">
+      <tr><th></th><th>Score rules only</th><th>With your descriptions</th></tr>
+      ${names.map((name, i) => `<tr><td>${name}</td><td>${plain[i]}</td>
+        <td>${described ? described[i] : i === 0 ? "no descriptions yet" : ""}</td></tr>`).join("")}
+    </table>
+    <p class="hint">Ranking quality: the chance that a photo you'd keep scores higher than one you'd remove.
+      0.5 is a coin flip, 1.0 is perfect. Both columns use the same blurry, dark, screenshot and
+      copy rules; "with your descriptions" adds your Keep and Remove lines on top.</p>
+  </section>`;
+}
+
+// ================================================================ Descriptions
+
+function renderDescribe() {
+  const matched = photos.filter(p => p.match && !p.removed);
+  $("subtitle").textContent = rules.keep.length + rules.remove.length
+    ? `${fmt(matched.length)} photos match a line` : "Describe what you want to keep and what you don't";
+  $("content").innerHTML = `<div class="describe">
+    <section class="card">
+      <h2>Keep photos like…</h2>
+      <div class="secondary">One per line. Photos clearly like one of these stay, even with a low score.</div>
+      <textarea id="keep-lines" placeholder="friends and family\ntravel and landscapes\npets\na concert or party"></textarea>
+      <div id="keep-results"></div>
+    </section>
+    <section class="card">
+      <h2>Remove photos like…</h2>
+      <div class="secondary">One per line. Photos clearly like one of these go. Copies, blurry photos and screenshots are handled anyway.</div>
+      <textarea id="remove-lines" placeholder="damage or mould on a wall\nreceipts and labels\nrandom objects"></textarea>
+      <div id="remove-results"></div>
+    </section>
+    <div class="apply-row">
+      <button class="pill primary" id="apply">Apply</button>
+      <span class="secondary" id="apply-status"></span>
+    </div>
+    <p class="hint">Short, concrete descriptions work best: what's <i>in</i> the photo ("damage or mould on a wall",
+      "a dog"), not how good it is ("boring photos"). Each line shows the photos it decides, closest first:
+      if the wrong ones turn up, reword the line.</p>
+  </div>`;
+  $("keep-lines").value = rules.keep.join("\n");
+  $("remove-lines").value = rules.remove.join("\n");
+  for (const kind of ["keep", "remove"]) {
+    const box = $(`${kind}-results`);
+    for (const { line, count, examples } of rules.summary[kind]) {
+      const row = document.createElement("div");
+      row.className = "line-result";
+      row.innerHTML = `<div class="line-head"><b></b><span class="secondary"></span></div><div class="thumbs"></div>`;
+      row.querySelector("b").textContent = line;
+      row.querySelector(".secondary").textContent = `${fmt(count)} photo${count === 1 ? "" : "s"}`;
+      for (const id of examples.slice(0, 12)) {
+        const img = document.createElement("img");
+        img.loading = "lazy";
+        img.dataset.id = id;
+        img.src = `/image/${id}/400`;
+        img.onclick = () => openViewer(examples, id);
+        row.lastChild.append(img);
+      }
+      box.append(row);
+    }
+  }
+  $("apply").onclick = applyRules;
+}
+
+async function applyRules() {
+  const lines = id => $(id).value.split("\n");
+  $("apply").disabled = true;
+  $("apply-status").textContent = "Reading your descriptions… the first time SigLIP has to load, which can take a minute.";
+  const response = await fetch("/api/prompts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ keep: lines("keep-lines"), remove: lines("remove-lines") }),
+  });
+  if (!response.ok) {
+    $("apply").disabled = false;
+    $("apply-status").textContent = "That didn't work: see the terminal running review.py.";
+    return;
+  }
+  rules = await response.json();
+  await fetchData();  // every photo's verdict may have changed
+  render();
+  toast("Applied your descriptions");
+}
+
+// ================================================================ your choices
+
+async function setMark(id, mark) {
+  await fetch(`/api/mark/${id}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mark }),
+  });
+  photos[id].mark = mark;
+}
+
+// Keep (stay = true) or remove a photo. Stores no mark where the suggestion
+// already agrees, so changing your descriptions later can still move the photo.
+function setStay(p, stay) {
+  return setMark(p.id, stay === p.good ? null : (stay ? "keep" : "reject"));
+}
+
+// ================================================================ the viewer
+
+let sequence = [];  // the photo ids the viewer walks through
+let pos = 0;        // where the viewer is in `sequence`
+
+function openViewer(ids, startId) {
+  sequence = ids;
+  pos = ids.indexOf(startId);
+  $("viewer").classList.add("open");
+  show();
+}
+
+function closeViewer() {
+  $("viewer").classList.remove("open");
+  render();  // your choices may have changed what belongs where
+}
+
+function go(step) {
+  const next = pos + step;
+  if (next >= 0 && next < sequence.length) { pos = next; show(); }
+}
+
+function show() {
+  const p = photos[sequence[pos]];
+  $("big").src = `/image/${p.id}/1600`;
+  $("big").dataset.id = p.id;
+  if (pos + 1 < sequence.length) new Image().src = `/image/${sequence[pos + 1]}/1600`;  // preload the next one
+
+  $("v-date").textContent = new Date(p.date).toLocaleString(undefined,
+    { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const because = p.mark ? "your choice"
+    : p.reason ? `suggested: ${why(p)}`
+    : p.match ? `suggested: like "${p.match[1]}"` : "suggested";
+  $("v-sub").textContent = `${p.name} · ${scoreText(p)} · ${because}`;
+  $("v-ai").textContent = p.score_reason ? `“${p.score_reason}”` : "";  // why it got its score
+
+  const kept = isKept(p);
+  for (const b of $("v-choice").children) b.classList.toggle("on", (b.dataset.stay === "true") === kept);
+  $("v-prev").hidden = pos === 0;
+  $("v-next").hidden = pos === sequence.length - 1;
+
+  // The filmstrip: every photo of this photo's group, best first.
+  const group = groups[p.group];
+  $("v-strip-label").textContent = group.length > 1 ? `${group.length} similar photos · the best one stays` : "";
+  const strip = $("strip");
+  strip.innerHTML = "";
+  if (group.length < 2) return;
+  for (const id of group) {
+    const img = document.createElement("img");
+    img.src = `/image/${id}/400`;
+    img.title = scoreText(photos[id]);
+    img.className = (id === p.id ? "current " : "") + (isKept(photos[id]) ? "" : "going");
+    img.dataset.id = id;
+    img.onclick = () => {
+      if (!sequence.includes(id)) sequence = [...sequence, id];  // e.g. a copy, opened from Clean Up
+      pos = sequence.indexOf(id);
+      show();
+    };
+    strip.append(img);
+  }
+}
+
+for (const b of $("v-choice").children) {
+  b.onclick = async () => { await setStay(photos[sequence[pos]], b.dataset.stay === "true"); show(); };
+}
+$("v-close").onclick = closeViewer;
+$("v-prev").onclick = () => go(-1);
+$("v-next").onclick = () => go(1);
+
+document.addEventListener("keydown", async e => {
+  if ($("dialog").open) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {  // like in every Mac app
+    e.preventDefault();
+    if ($("viewer").classList.contains("open")) closeViewer();
+    $("search").focus();
+    $("search").select();
+    return;
+  }
+  if (e.target.matches("input, textarea")) return;  // typing, not a shortcut
+  if (!$("menu").hidden) {  // an open menu takes Escape, and nothing else happens
+    if (e.key === "Escape") closeMenu();
+    return;
+  }
+  if (view.label && !$("viewer").classList.contains("open")) {  // Test Set
+    if (e.key === "ArrowRight") answer(true);
+    else if (e.key === "ArrowLeft") answer(false);
+    else if (e.key === "Backspace") undoAnswer();
+    return;
+  }
+  if (!$("viewer").classList.contains("open")) return;
+  const key = e.key.toLowerCase();
+  const p = photos[sequence[pos]];
+  if (key === "arrowright") go(1);
+  else if (key === "arrowleft") go(-1);
+  else if (key === "k") { await setStay(p, true); show(); }
+  else if (key === "x") { await setStay(p, false); show(); }
+  else if (key === "u") { await setMark(p.id, null); show(); }  // back to the suggestion
+  else if (key === "escape") closeViewer();
+  else if (key === "delete") deletePhoto(p.id);
+});
+
+// ================================================================ filter panel, dialog, toast
+
+function renderFilterPanel() {
+  const panel = $("filter-panel");
+  panel.innerHTML = "";
+  for (const [key, label, options] of FILTERS) {
+    const row = document.createElement("div");
+    row.className = "filter-row";
+    row.innerHTML = `<label>${label}</label><div class="segmented"></div>`;
+    for (const [value, text] of options) {
+      if (value === "match" && view.base !== "search") continue;
+      const b = document.createElement("button");
+      b.textContent = text;
+      b.classList.toggle("on", view[key] === value);
+      b.onclick = () => { view[key] = value; render(); renderFilterPanel(); };
+      row.lastChild.append(b);
+    }
+    panel.append(row);
+  }
+}
+
+$("filter-btn").onclick = e => {
+  e.stopPropagation();
+  $("filter-panel").hidden = !$("filter-panel").hidden;
+  renderFilterPanel();
+};
+$("filter-panel").onclick = e => e.stopPropagation();          // clicks inside keep it open
+document.addEventListener("click", () => {  // clicks elsewhere close the filter panel and the menu
+  $("filter-panel").hidden = true;
+  closeMenu();
+});
+
+function ask(title, text, okLabel, destructive = false) {
+  return new Promise(resolve => {
+    const d = $("dialog");
+    $("d-title").textContent = title;
+    $("d-text").textContent = text;
+    $("d-ok").textContent = okLabel;
+    $("d-ok").className = "pill " + (destructive ? "destructive" : "primary");
+    $("d-ok").onclick = () => { d.close(); resolve(true); };
+    $("d-cancel").onclick = () => { d.close(); resolve(false); };
+    d.oncancel = () => resolve(false);  // Esc
+    d.showModal();
+  });
+}
+
+let toastTimer;
+function toast(text, buttonText, onButton) {
+  const t = $("toast");
+  t.innerHTML = "<span></span>";
+  t.firstChild.textContent = text;
+  if (buttonText) {  // e.g. "Undo"
+    const b = document.createElement("button");
+    b.textContent = buttonText;
+    b.onclick = () => { t.classList.remove("show"); onButton(); };
+    t.append(b);
+  }
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), buttonText ? 6000 : 2600);
+}
+
+// ================================================================ right-click menu
+
+const MENU = [  // [text, what it does with the photo id, style]; null = a line
+  ["Open", id => openViewer([id], id)],
+  ["Show in File Manager", id => revealPhoto(id)],
+  null,
+  ["Save As…", id => savePhoto(id, false)],
+  ["Save as JPEG…", id => savePhoto(id, true)],
+  null,
+  ["Delete", id => deletePhoto(id), "danger"],
+];
+
+document.addEventListener("contextmenu", e => {
+  const el = e.target.closest("[data-id]");
+  if (!el) return;  // not on a photo: the browser's own menu
+  e.preventDefault();
+  openMenu(Number(el.dataset.id), e.clientX, e.clientY);
+});
+
+function openMenu(id, x, y) {
+  const menu = $("menu");
+  menu.innerHTML = `<div class="menu-title"></div>`;
+  menu.firstChild.textContent = photos[id].name;
+  for (const item of MENU) {
+    if (!item) { menu.append(document.createElement("hr")); continue; }
+    const [text, action, style] = item;
+    const b = document.createElement("button");
+    b.textContent = text;
+    if (style) b.className = style;
+    b.onclick = () => { closeMenu(); action(id); };
+    menu.append(b);
+  }
+  menu.hidden = false;
+  // Open at the pointer, but keep it inside the window.
+  const { width, height } = menu.getBoundingClientRect();
+  menu.style.left = Math.min(x, innerWidth - width - 8) + "px";
+  menu.style.top = Math.min(y, innerHeight - height - 8) + "px";
+}
+
+function closeMenu() {
+  $("menu").hidden = true;
+}
+$("main").addEventListener("scroll", closeMenu);
+
+// A request to review.py that may fail. 404 on one of these means the page is
+// newer than the server: review.py was updated but not restarted.
+async function post(url) {
+  const response = await fetch(url, { method: "POST" });
+  if (response.status === 404) throw new Error("Restart review.py: it's still running an older version.");
+  if (!response.ok) throw new Error(`review.py answered with an error (${response.status}). See its terminal.`);
+  return response.json();
+}
+
+async function revealPhoto(id) {
+  try {
+    const r = await post(`/api/reveal/${id}`);
+    if (!r.ok) toast(r.error);
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+async function savePhoto(id, jpeg) {
+  const p = photos[id];
+  const url = jpeg ? `/image/${id}/full` : `/file/${id}`;
+  const name = jpeg ? p.name.replace(/\.[^.]+$/, "") + ".jpg" : p.name;
+  if (window.showSaveFilePicker) {
+    // Chrome and Edge: a real "Save As" dialog. It has to open first, while
+    // your click still counts, so the file is fetched afterwards.
+    let handle;
+    try {
+      handle = await showSaveFilePicker({ suggestedName: name });
+    } catch {
+      return;  // you pressed Cancel
+    }
+    const response = await fetch(url);
+    if (!response.ok) {
+      return toast(response.status === 404 ? "Restart review.py: it's still running an older version."
+                                           : "Couldn't read that photo");
+    }
+    const file = await handle.createWritable();
+    await response.body.pipeTo(file);  // also closes the file
+    toast(`Saved ${handle.name}`);
+  } else {
+    // Other browsers: a normal download. They ask where to save it if their
+    // settings say "always ask where to save files".
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = name;
+    link.click();
+  }
+}
+
+async function deletePhoto(id) {
+  try {
+    await post(`/api/delete/${id}`);
+  } catch (e) {
+    return toast(e.message);
+  }
+  await refreshAfter(id);
+  toast(`Deleted ${photos[id].name}`, "Undo", async () => {
+    try {
+      await post(`/api/restore/${id}`);
+    } catch (e) {
+      return toast(e.message);
+    }
+    await refreshAfter();
+  });
+}
+
+// After a delete or undo: reload the data and redraw whatever is open.
+async function refreshAfter(goneId) {
+  await fetchData();
+  if (view.label) await fillQueue();
+  if (view.describe) await fetchRules();
+  if ($("viewer").classList.contains("open")) {
+    if (goneId !== undefined) {  // the viewer moves on to the next photo
+      sequence = sequence.filter(i => i !== goneId);
+      pos = Math.min(pos, sequence.length - 1);
+    }
+    if (sequence.length === 0) closeViewer(); else show();
+  } else {
+    render();
+  }
+}
+
+// ================================================================ search
+
+// The search field works like your descriptions: review.py turns the text into
+// a SigLIP vector and returns the photos that stand out as similar, best first.
+let searchText = "";        // what the results below are for ("" = no search)
+let searchRank = new Map(); // photo id -> position in the results (0 = best match)
+let searchError = "";       // why the last search failed, shown instead of results
+let beforeSearch = "all";   // the sidebar entry to go back to when the field is cleared
+let searchTimer;
+
+const matchRank = g => Math.min(...g.map(id => searchRank.get(id) ?? Infinity));
+
+async function runSearch(text) {
+  text = text.trim();
+  if (!text) {  // cleared: back to where you were
+    if (current === "search") choose(beforeSearch);
+    return;
+  }
+  await ready;
+  if (current !== "search") beforeSearch = current;
+  const keepFilters = current === "search" ? view : null;  // refining the words keeps your filters
+  searchText = text;
+  current = "search";
+  view = { base: "search", status: "all", kind: "all", sort: "match", ...keepFilters, title: `“${text}”` };
+  $("title").textContent = view.title;
+  $("subtitle").textContent = "Searching…";  // the first search loads SigLIP: a few seconds
+  for (const b of document.querySelectorAll("[data-preset]")) b.classList.remove("active");
+
+  let r;
+  try {
+    const response = await fetch("/api/search?q=" + encodeURIComponent(text));
+    if (response.status === 404 || response.status === 405) throw new Error("Restart review.py: it's still running an older version.");
+    if (response.status === 409) throw new Error("This folder has no photo vectors. Open it again, so it gets analyzed.");
+    if (!response.ok) throw new Error("That didn't work: see the terminal running review.py.");
+    r = await response.json();
+  } catch (e) {
+    r = { ids: [], error: e instanceof TypeError ? "Can't reach review.py. Is it still running?" : e.message };
+  }
+  if (text !== searchText) return;  // you typed on meanwhile; a newer search is on its way
+  searchRank = new Map(r.ids.map((id, i) => [id, i]));
+  searchError = r.error || "";
+  $("main").scrollTo(0, 0);
+  render();
+}
+
+$("search").oninput = () => {
+  clearTimeout(searchTimer);  // wait until you pause typing
+  searchTimer = setTimeout(() => runSearch($("search").value), 350);
+};
+$("search").onkeydown = e => {
+  if (e.key === "Enter") { clearTimeout(searchTimer); runSearch($("search").value); }
+  if (e.key === "Escape") { $("search").value = ""; $("search").blur(); runSearch(""); }
+};
+
+// ================================================================ background work
+
+// While review.py analyzes or rates in the background (jobs.py), show how far
+// it is, and pick up new data: scores fill in while you look at the photos.
+async function watchJob() {
+  let state;
+  try {
+    state = await (await fetch("/api/app")).json();
+  } catch {
+    return setTimeout(watchJob, 10000);  // server not reachable right now
+  }
+  const job = state.job;
+  const running = ["opening", "analyzing", "rating"].includes(job.step);
+  $("job").hidden = !running && job.step !== "error";
+  if (running) {
+    const what = job.step === "rating" ? "Rating" : "Measuring new photos";
+    const left = job.eta === null ? "" : job.eta < 90 ? " · < 2 min" : ` · ${Math.round(job.eta / 60)} min`;
+    $("job-text").textContent = job.total ? `${what} ${fmt(job.done)}/${fmt(job.total)}${left}` : `${what}…`;
+    $("job-bar").style.width = job.total ? `${job.done / job.total * 100}%` : "0";
+  } else if (job.step === "error") {
+    $("job-text").textContent = "Background work failed: " + job.message;
+    $("job-stop").hidden = true;
+  }
+  $("change-folder").title = state.folder || "";
+
+  if (state.version !== dataVersion) await pickUpNewData();
+  setTimeout(watchJob, running ? 3000 : 15000);
+}
+
+async function pickUpNewData() {
+  const count = photos.length;
+  await fetchData();
+  if (photos.length !== count) {  // new photos: ids changed, so start the view fresh
+    if ($("viewer").classList.contains("open")) closeViewer();
+    if (current === "search") return runSearch(searchText);
+    return render();
+  }
+  // Only new scores. Don't redraw where you're typing or answering.
+  if (view.describe || view.label) return;
+  if ($("viewer").classList.contains("open")) return show();
+  const scroll = $("main").scrollTop;
+  render();
+  $("main").scrollTop = scroll;  // stay where you were
+}
+
+$("job-stop").onclick = async () => {
+  await fetch("/api/app/stop", { method: "POST" });
+  toast("Stopped. Open the folder again to continue.");
+};
+$("change-folder").onclick = () => { location.href = "/start"; };
+
+// ================================================================ start
+
+for (const b of document.querySelectorAll("[data-preset]")) b.onclick = () => choose(b.dataset.preset);
+
+$("zoom").value = localStorage.getItem("zoom") || 180;
+$("main").style.setProperty("--size", $("zoom").value + "px");
+$("zoom").oninput = () => {
+  $("main").style.setProperty("--size", $("zoom").value + "px");
+  localStorage.setItem("zoom", $("zoom").value);
+};
+
+$("export").onclick = async () => {
+  const r = await (await fetch("/api/export", { method: "POST" })).json();
+  toast(`Copied ${fmt(r.copied)} photos to ${r.folder}` + (r.skipped ? ` (${fmt(r.skipped)} were already there)` : ""));
+};
+
+const ready = load();
+ready.then(watchJob);
+</script>
+</body>
+</html>
