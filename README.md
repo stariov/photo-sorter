@@ -8,7 +8,8 @@ into a `_removed` folder, and one click puts them back.
 
 ## Installation
 
-Download the project: with git (below), or on GitHub via **Code → Download ZIP** and unpack it.
+Download the project: [download the ZIP](https://github.com/stariov/photo-sorter/releases/latest)
+(under **Assets**, click **Source code (zip)**) and unpack it, or with git:
 
 ```bash
 git clone https://github.com/stariov/photo-sorter.git
@@ -19,6 +20,8 @@ Then start it:
 - **Windows:** double-click `Start Photo Sorter.bat`.
 - **Linux:** run `./start.sh` (or double-click it and choose "Run").
 
+If this tool is useful to you, please ⭐ star the project. Would make me happy.
+
 The first start sets up everything by itself: it gets [uv](https://docs.astral.sh/uv/),
 which installs Python and the packages into `.photo-sorter-env` in this folder. That's a
 few GB and takes a while; after that it starts in seconds. The page opens in your browser.
@@ -26,8 +29,6 @@ few GB and takes a while; after that it starts in seconds. The page opens in you
 For the scores you need an NVIDIA graphics card with at least 6 GB of memory (12 GB for
 the better model, which it picks by itself). Without one, everything else still works;
 your photos just stay unrated.
-
-If this tool is useful to you, please ⭐ star the project. Would make me happy.
 
 ## Use
 
